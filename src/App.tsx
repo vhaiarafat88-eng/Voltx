@@ -21,7 +21,7 @@ import { DEFAULT_TWEAKS, loadJson, saveJson } from './utils';
 
 const TWEAKS_KEY = 'voltx_tweaks_v1';
 const HISTORY_KEY = 'voltx_allocated_history_v1';
-const DEFAULT_BASE_URL = 'https://api.2oo9.cloud/MXS47FLFX0U/tnevs/@public/api';
+const DEFAULT_BASE_URL = 'https://voltx-mu.vercel.app';
 
 export default function App() {
   const [activePage, setActivePage] = useState<NavPage>('dashboard');
@@ -141,7 +141,6 @@ export default function App() {
         const health = await fetchHealth();
         if (!active) return;
         setConfigured(health.configured);
-        if (health.baseUrl) setBaseUrl(health.baseUrl);
         if (health.configured) {
           refreshAll();
         }
@@ -212,6 +211,10 @@ export default function App() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenApiDocs={() => {
+            setActivePage('api-docs');
+            setSearchQuery('');
+          }}
           onOpenTweaks={() => setTweaksOpen(true)}
         />
 

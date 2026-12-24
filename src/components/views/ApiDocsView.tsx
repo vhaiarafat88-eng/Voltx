@@ -1,5 +1,5 @@
 import { Play } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { fetchConsole, fetchLiveAccess, fetchSuccessOtp, requestGetNumber } from '../../api';
 import { CopyButton } from '../CopyButton';
 
@@ -11,23 +11,19 @@ interface ApiDocsViewProps {
 
 const ENDPOINTS: {
   key: EndpointKey;
+  title: string;
   method: 'POST' | 'GET';
   path: string;
-  summary: string;
-  notes: string[];
+  usage: string;
   requestExample?: string;
   responseExample: string;
 }[] = [
   {
     key: 'getnum',
+    title: 'Get Number',
     method: 'POST',
-    path: '/getnum',
-    summary: 'Get one number from a range.',
-    notes: [
-      'Header: mauthapi: <server secret>',
-      'rid = range digits without trailing XXX (e.g. 26134).',
-      'Out of stock → meta.code 2946 / status "not_found".',
-    ],
+    path: '/api/voltx/getnum',
+    usage: 'Send rid (range digits without XXX) in JSON body to allocate one number.',
     requestExample: '{\n  "rid": "26134"\n}',
     responseExample: `{
   "meta": { "code": 200, "status": "ok" },
@@ -39,33 +35,33 @@ const ENDPOINTS: {
     "operator": "EE"
   },
   "message": "number allocated",
-  "rid": "…"
+  "rid": "..."
 }`,
   },
   {
     key: 'liveaccess',
+    title: 'Access List (Range)',
     method: 'GET',
-    path: '/liveaccess',
-    summary: 'Recently-active services and the ranges each one hit.',
-    notes: ['Cached 60s.', 'Console-hidden services are excluded.'],
+    path: '/api/voltx/liveaccess',
+    usage: 'Fetch active services (sid) and their live ranges array.',
     responseExample: `{
   "meta": { "code": 200, "status": "ok" },
   "data": {
     "cached": true,
     "services": [
-      { "sid": "Telegram", "last_at": 1779460000000, "ranges": ["22501XXX", "8801XXX"] }
+      { "sid": "Facebook", "last_at": 1779460000000, "ranges": ["26134XXX", "8801XXX"] }
     ]
   },
   "message": "ok",
-  "rid": "…"
+  "rid": "..."
 }`,
   },
   {
     key: 'success-otp',
+    title: 'Success OTP',
     method: 'GET',
-    path: '/success-otp',
-    summary: 'Your own last 50 successful OTPs.',
-    notes: ['Only numbers allocated to you.', 'Cached 5s per user.'],
+    path: '/api/voltx/success-otp',
+    usage: 'Fetch your last 50 received OTPs (number, message, time, otp_id).',
     responseExample: `{
   "meta": { "code": 200, "status": "ok" },
   "data": {
@@ -80,15 +76,15 @@ const ENDPOINTS: {
     ]
   },
   "message": "ok",
-  "rid": "…"
+  "rid": "..."
 }`,
   },
   {
     key: 'console',
+    title: 'Console',
     method: 'GET',
-    path: '/console',
-    summary: 'Global live feed of recent hits (last 15 minutes).',
-    notes: ['Global traffic.', 'Cached 5s.'],
+    path: '/api/voltx/console',
+    usage: 'Fetch live global hits from the last 15 minutes (range, sid, message, time).',
     responseExample: `{
   "meta": { "code": 200, "status": "ok" },
   "data": {
@@ -98,16 +94,34 @@ const ENDPOINTS: {
     ]
   },
   "message": "ok",
-  "rid": "…"
+  "rid": "..."
 }`,
   },
 ];
 
 export function ApiDocsView({ baseUrl }: ApiDocsViewProps) {
+  const cleanBaseUrl = baseUrl.replace(/\/+$/, '');
   const [selected, setSelected] = useState<EndpointKey>('getnum');
   const [ridInput, setRidInput] = useState('26134');
   const [running, setRunning] = useState(false);
   const [output, setOutput] = useState<string>('');
+
+  const allDocsText = useMemo(() => {
+    const sections = ENDPOINTS.map((ep) => {
+      const lines = [
+        `[${ep.title}]`,
+        `${ep.method} ${cleanBaseUrl}${ep.path}`,
+        ep.usage,
+      ];
+      if (ep.requestExample) {
+        lines.push(`Request:\n${ep.requestExample}`);
+      }
+      lines.push(`Response:\n${ep.responseExample}`);
+      return lines.join('\n');
+    });
+
+    return [`Base URL: ${cleanBaseUrl}`, ...sections].join('\n\n');
+  }, [cleanBaseUrl]);
 
   const runPlayground = async () => {
     setRunning(true);
@@ -132,14 +146,16 @@ export function ApiDocsView({ baseUrl }: ApiDocsViewProps) {
   };
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 space-y-2">
-        <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Base path</p>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <code className="rounded-md bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-3 py-2 text-xs font-mono text-slate-900 dark:text-zinc-100 break-all">
-            {baseUrl}
-          </code>
-          <CopyButton value={baseUrl} label="Copy" />
+    <div className="space-y-4">
+      <section className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Base URL</p>
+            <code className="block rounded-md bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-3 py-2 text-xs font-mono text-slate-900 dark:text-zinc-100 break-all">
+              {cleanBaseUrl}
+            </code>
+          </div>
+          <CopyButton value={allDocsText} label="Copy All" />
         </div>
       </section>
 
@@ -194,32 +210,32 @@ export function ApiDocsView({ baseUrl }: ApiDocsViewProps) {
         )}
       </section>
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         {ENDPOINTS.map((ep) => {
-          const fullUrl = `${baseUrl}${ep.path}`;
+          const fullUrl = `${cleanBaseUrl}${ep.path}`;
           return (
             <section
               key={ep.key}
-              className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 space-y-3"
+              className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 space-y-2.5"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs font-mono font-semibold accent-text shrink-0">
-                    {ep.method}
-                  </span>
-                  <code className="text-xs font-mono text-slate-900 dark:text-zinc-100 truncate">
-                    {fullUrl}
-                  </code>
-                </div>
-                <CopyButton value={fullUrl} label="Copy" compact />
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                  {ep.title}
+                </span>
+                <span className="text-xs font-mono font-semibold accent-text shrink-0">
+                  {ep.method}
+                </span>
+                <code className="text-xs font-mono text-slate-700 dark:text-zinc-300 break-all">
+                  {fullUrl}
+                </code>
               </div>
 
-              <p className="text-xs text-slate-600 dark:text-zinc-300">{ep.summary}</p>
+              <p className="text-xs text-slate-600 dark:text-zinc-400">{ep.usage}</p>
 
               {ep.requestExample && (
                 <div className="space-y-1">
                   <p className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
-                    Request body
+                    Request
                   </p>
                   <pre className="overflow-auto rounded-md border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 p-3 text-xs font-mono text-slate-800 dark:text-zinc-200">
                     {ep.requestExample}
@@ -235,12 +251,6 @@ export function ApiDocsView({ baseUrl }: ApiDocsViewProps) {
                   {ep.responseExample}
                 </pre>
               </div>
-
-              <ul className="space-y-1 text-xs text-slate-500 dark:text-zinc-400 list-disc pl-4">
-                {ep.notes.map((note) => (
-                  <li key={note}>{note}</li>
-                ))}
-              </ul>
             </section>
           );
         })}
