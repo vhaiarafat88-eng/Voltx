@@ -5,7 +5,7 @@ import {
   type ApiRequest,
   type ApiResponse,
   type UpstreamEnvelope,
-} from '../_voltxProxy';
+} from '../_voltxProxy.js';
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'POST') {

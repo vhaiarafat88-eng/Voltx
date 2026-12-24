@@ -1,4 +1,4 @@
-import { getApiKey, resolveBaseUrl, sendJson, type ApiRequest, type ApiResponse } from './_voltxProxy';
+import { getApiKey, resolveBaseUrl, sendJson, type ApiRequest, type ApiResponse } from './_voltxProxy.js';
 
 export default function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'GET') {
