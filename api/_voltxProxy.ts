@@ -1,13 +1,15 @@
-import type { IncomingMessage, ServerResponse } from 'http';
-
 const DEFAULT_BASE_URL = 'https://api.2oo9.cloud/MXS47FLFX0U/tnevs/@public/api';
 const ALLOWED_HOSTS = new Set(['api.2oo9.cloud']);
 
-export interface ApiRequest extends IncomingMessage {
+export interface ApiRequest extends AsyncIterable<unknown> {
+  method?: string;
   body?: unknown;
 }
 
-export interface ApiResponse extends ServerResponse {
+export interface ApiResponse {
+  statusCode: number;
+  setHeader: (name: string, value: string) => void;
+  end: (chunk?: string) => void;
   status?: (code: number) => ApiResponse;
   json?: (data: unknown) => void;
 }
@@ -22,8 +24,13 @@ export interface UpstreamEnvelope<T = unknown> {
   rid: string;
 }
 
+function getEnv(name: string): string {
+  const proc = (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process;
+  return (proc?.env?.[name] || '').trim();
+}
+
 export function resolveBaseUrl(): string {
-  const raw = (process.env.VOLTX_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
+  const raw = (getEnv('VOLTX_BASE_URL') || DEFAULT_BASE_URL).replace(/\/+$/, '');
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsed.hostname)) {
@@ -36,7 +43,7 @@ export function resolveBaseUrl(): string {
 }
 
 export function getApiKey(): string {
-  return (process.env.VOLTX_API_KEY || '').trim();
+  return getEnv('VOLTX_API_KEY');
 }
 
 export function sendJson(res: ApiResponse, statusCode: number, payload: unknown): void {
@@ -53,7 +60,7 @@ export function sendJson(res: ApiResponse, statusCode: number, payload: unknown)
 }
 
 export async function readRequestBody(req: ApiRequest): Promise<Record<string, unknown>> {
-  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+  if (req.body && typeof req.body === 'object' && !(req.body instanceof Uint8Array)) {
     return req.body as Record<string, unknown>;
   }
   if (typeof req.body === 'string') {
@@ -63,14 +70,25 @@ export async function readRequestBody(req: ApiRequest): Promise<Record<string, u
       return {};
     }
   }
-  const chunks: Buffer[] = [];
+
+  const parts: string[] = [];
+  let totalBytes = 0;
+  const decoder = new TextDecoder();
+
   for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    if (Buffer.concat(chunks).length > 16384) {
+    if (typeof chunk === 'string') {
+      totalBytes += chunk.length;
+      parts.push(chunk);
+    } else if (chunk instanceof Uint8Array) {
+      totalBytes += chunk.byteLength;
+      parts.push(decoder.decode(chunk, { stream: true }));
+    }
+    if (totalBytes > 16384) {
       break;
     }
   }
-  const raw = Buffer.concat(chunks).toString('utf8').trim();
+
+  const raw = parts.join('').trim();
   if (!raw) return {};
   try {
     return JSON.parse(raw) as Record<string, unknown>;
